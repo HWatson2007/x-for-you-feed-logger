@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "X Home Post Logger",
+  "version": "0.1.0",
+  "description": "Records posts inserted into the X.com Home timeline.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
