@@ -1,122 +1,33 @@
-# X Home Post Logger 0.2.0
+# X Home Post Logger 0.3.0
 
-一个用于测试 X.com 首页推荐流记录机制的 Chrome Manifest V3 扩展。
+## 新增 GUI
 
-## 0.2.0 新增内容
+点击 Chrome 工具栏中的扩展图标，可以：
 
-- 每次完整页面加载创建一个独立会话。
-- 每个会话单独存入 `chrome.storage.local`。
-- 同一会话内按 `postId` 去重。
-- 上下滚动导致 DOM 重建时，不重复记录相同帖子。
-- 点击帖子详情、查看回复并返回 Home 时，会话保持不变。
-- 点击顶部“加载新帖子”时，会话保持不变。
-- 支持从 X 的其他页面通过站内导航进入 Home。
-- 使用串行写入队列，避免多条帖子同时写入造成数据覆盖。
-
-## 会话定义
-
-当前版本中，一次会话对应一次 content script 生命周期。
-
-以下操作不会创建新会话：
-
-- 上下滚动；
-- 点击顶部“加载新帖子”；
-- 点击帖子进入详情；
-- 查看回复；
-- 返回 Home；
-- 在同一标签页内访问其他 X 页面再返回 Home。
-
-以下操作会创建新会话：
-
-- 刷新页面；
-- 关闭标签页后重新打开；
-- Chrome 重新加载该页面；
-- 重新加载扩展后再刷新 X 页面。
-
-## 存储结构
-
-```javascript
-{
-  sessionIndex: [
-    "会话 UUID"
-  ],
-
-  "session:会话 UUID": {
-    sessionId: "会话 UUID",
-    startedAt: "ISO 时间",
-    lastUpdatedAt: "ISO 时间",
-    recordCount: 2,
-    records: [
-      {
-        sequence: 0,
-        postId: "帖子 ID",
-        username: "用户名",
-        url: "帖子永久链接",
-        appearedAt: "插件检测时间"
-      }
-    ]
-  }
-}
-```
-
-每发现一条当前会话中未记录的帖子，就会立即排队写入本地。
+- 查看本地会话数；
+- 查看全部会话的总记录数；
+- 查看最新会话的记录数与开始时间；
+- 导出全部数据为 JSON；
+- 导出最新会话为 JSON 或 CSV；
+- 刷新统计；
+- 清空全部本地数据。
 
 ## 安装
 
 1. 解压 ZIP。
 2. 打开 `chrome://extensions/`。
-3. 开启右上角“开发者模式”。
-4. 点击“加载已解压的扩展程序”。
-5. 选择解压后的 `x-home-post-logger-0.2.0` 文件夹。
-6. 打开或刷新 `https://x.com/home`。
+3. 开启“开发者模式”。
+4. 移除或停用旧版。
+5. 点击“加载已解压的扩展程序”。
+6. 选择 `x-home-post-logger-0.3.0` 文件夹。
+7. 打开或刷新 `https://x.com/home`。
 
-如果已经加载过 0.1.0，请先删除旧扩展，或者选择新文件夹重新加载。
+## 导出格式
 
-## 查看日志
+“导出全部数据（JSON）”会生成包含导出时间、扩展版本、会话总数、记录总数、会话索引和所有会话的 JSON 文件。Post ID 保持字符串格式。
 
-在 X 页面按 `F12` 打开 Console。
+CSV 只导出最新会话。Excel 可能把长 Post ID 显示为科学计数法，因此建议保留 JSON 原文件。
 
-你会看到：
+## 会话规则
 
-```text
-[X Post Logger] Session created: ...
-[X Post Logger] Entered Home.
-[X Post Logger] Saved: ...
-[X Post Logger] Duplicate skipped: ...
-```
-
-## 查看全部存储
-
-在 X 页面的 Console 中运行：
-
-```javascript
-chrome.storage.local.get(null).then(console.log);
-```
-
-## 查看会话列表
-
-```javascript
-chrome.storage.local.get("sessionIndex").then(console.log);
-```
-
-## 查看指定会话
-
-先从 `sessionIndex` 找到会话 ID，然后运行：
-
-```javascript
-chrome.storage.local
-  .get("session:这里替换成会话ID")
-  .then(console.log);
-```
-
-## 清空所有插件数据
-
-```javascript
-chrome.storage.local.clear();
-```
-
-## 当前限制
-
-- X 的 DOM 是内部实现，未来改版后选择器可能需要修改。
-- 当前版本每新增一条记录都会重写当前会话的 `records` 数组，适合测试，不适合超大规模长期采集。
-- 当前会话依据完整页面生命周期划分，不会跨刷新延续。
+上下滚动、加载新帖子、进入详情和返回 Home 不创建新会话。刷新页面、关闭后重新打开或重新加载扩展并刷新页面会创建新会话。

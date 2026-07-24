@@ -1,9 +1,13 @@
 {
   "manifest_version": 3,
   "name": "X Home Post Logger",
-  "version": "0.2.0",
-  "description": "Records unique posts inserted into the X.com Home timeline, grouped by browsing session.",
-  "permissions": ["storage"],
+  "version": "0.3.0",
+  "description": "Records unique posts inserted into the X.com Home timeline and exports sessions through a simple GUI.",
+  "permissions": ["storage", "downloads"],
+  "action": {
+    "default_title": "X Home Post Logger",
+    "default_popup": "popup.html"
+  },
   "content_scripts": [
     {
       "matches": ["https://x.com/*"],
