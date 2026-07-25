@@ -1,33 +1,90 @@
-# X Home Post Logger 0.3.0
+# X Home Post Logger 0.4.0
 
-## 新增 GUI
+0.4.0 将持久化层从 `chrome.storage.local` 改为 IndexedDB。采集逻辑、会话定义、会话内去重、X 站内路由行为和弹窗按钮保持不变。
 
-点击 Chrome 工具栏中的扩展图标，可以：
+## IndexedDB 结构
 
-- 查看本地会话数；
-- 查看全部会话的总记录数；
-- 查看最新会话的记录数与开始时间；
-- 导出全部数据为 JSON；
-- 导出最新会话为 JSON 或 CSV；
-- 刷新统计；
-- 清空全部本地数据。
+数据库名称：
 
-## 安装
+```text
+x-home-post-logger
+```
+
+对象仓库：
+
+- `sessions`：每个会话一条元数据记录；
+- `records`：每条帖子一条独立记录；
+- `meta`：迁移状态等内部元数据。
+
+### sessions
+
+```javascript
+{
+  sessionId: "...",
+  startedAt: "...",
+  lastUpdatedAt: "...",
+  recordCount: 123
+}
+```
+
+### records
+
+```javascript
+{
+  id: 1,
+  sessionId: "...",
+  sequence: 0,
+  postId: "...",
+  username: "...",
+  url: "...",
+  appearedAt: "..."
+}
+```
+
+新增帖子时只插入一条 `records` 记录，并在同一事务中更新所属会话的 `recordCount` 和 `lastUpdatedAt`，不再重写整个帖子数组。
+
+## 旧数据迁移
+
+首次运行 0.4.0 时，后台会检查 0.2.0/0.3.0 保存在 `chrome.storage.local` 中的：
+
+- `sessionIndex`
+- `session:<sessionId>`
+
+如果发现旧数据，会自动迁移到 IndexedDB，然后移除旧的会话 key。迁移只执行一次。
+
+## 安装或升级
 
 1. 解压 ZIP。
 2. 打开 `chrome://extensions/`。
 3. 开启“开发者模式”。
-4. 移除或停用旧版。
+4. 删除或停用旧版本。
 5. 点击“加载已解压的扩展程序”。
-6. 选择 `x-home-post-logger-0.3.0` 文件夹。
+6. 选择 `x-home-post-logger-0.4.0` 文件夹。
 7. 打开或刷新 `https://x.com/home`。
+8. 确认扩展页显示版本 `0.4.0`。
 
-## 导出格式
+## GUI
 
-“导出全部数据（JSON）”会生成包含导出时间、扩展版本、会话总数、记录总数、会话索引和所有会话的 JSON 文件。Post ID 保持字符串格式。
+点击工具栏扩展图标，仍可：
 
-CSV 只导出最新会话。Excel 可能把长 Post ID 显示为科学计数法，因此建议保留 JSON 原文件。
+- 查看会话数；
+- 查看总记录数；
+- 查看最新会话；
+- 导出全部 JSON；
+- 导出最新会话 JSON；
+- 导出最新会话 CSV；
+- 刷新统计；
+- 清空全部数据。
 
-## 会话规则
+## 会话定义
 
-上下滚动、加载新帖子、进入详情和返回 Home 不创建新会话。刷新页面、关闭后重新打开或重新加载扩展并刷新页面会创建新会话。
+以下操作仍属于同一会话：
+
+- 上下滚动；
+- 点击顶部加载新帖子；
+- 进入帖子详情；
+- 查看回复；
+- 返回 Home；
+- 在同一标签页访问其他 X 页面后返回 Home。
+
+完整刷新、关闭后重新打开或扩展重载后刷新，会创建新会话。

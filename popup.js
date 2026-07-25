@@ -1,81 +1,66 @@
 "use strict";
-const $ = (id) => document.getElementById(id);
-const sessionCount = $("session-count"),
-  recordCount = $("record-count"),
-  latestSession = $("latest-session"),
-  status = $("status");
-const exportAll = $("export-all-json"),
-  exportLatestJson = $("export-latest-json"),
-  exportLatestCsv = $("export-latest-csv"),
-  refreshButton = $("refresh-stats"),
-  clearAll = $("clear-all");
-let cacheData = null,
-  cacheSessions = [];
+
+const sessionCountElement = document.getElementById("session-count");
+const recordCountElement = document.getElementById("record-count");
+const latestSessionElement = document.getElementById("latest-session");
+const statusElement = document.getElementById("status");
+
+const exportAllJsonButton = document.getElementById("export-all-json");
+const exportLatestJsonButton = document.getElementById("export-latest-json");
+const exportLatestCsvButton = document.getElementById("export-latest-csv");
+const refreshStatsButton = document.getElementById("refresh-stats");
+const clearAllButton = document.getElementById("clear-all");
+
+let latestSessionId = null;
+
 function setStatus(message, type = "") {
-  status.textContent = message;
-  status.className = type;
+  statusElement.textContent = message;
+  statusElement.className = type;
 }
-function safeTimestamp(value = new Date().toISOString()) {
+
+function safeTimestampForFilename(value = new Date().toISOString()) {
   return value.replaceAll(":", "-").replaceAll(".", "-");
 }
-function normalize(data) {
-  const index = Array.isArray(data.sessionIndex) ? data.sessionIndex : [];
-  const sessions = index
-    .map((id) => data[`session:${id}`])
-    .filter((s) => s && Array.isArray(s.records));
-  return { index, sessions };
+
+function sendMessage(message) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response) => {
+      if (chrome.runtime.lastError) {
+        reject(chrome.runtime.lastError);
+        return;
+      }
+
+      if (!response?.ok) {
+        reject(new Error(response?.error ?? "Unknown extension error."));
+        return;
+      }
+
+      resolve(response.result);
+    });
+  });
 }
-function latest(sessions) {
-  return sessions.length
-    ? [...sessions]
-        .sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)))
-        .at(-1)
-    : null;
-}
-function setButtons(enabled) {
-  for (const b of [exportAll, exportLatestJson, exportLatestCsv, clearAll])
-    b.disabled = !enabled;
-}
-async function refreshStats() {
-  setStatus("正在读取本地数据…");
-  const data = await chrome.storage.local.get(null);
-  const { sessions } = normalize(data);
-  const newest = latest(sessions);
-  const total = sessions.reduce((n, s) => n + s.records.length, 0);
-  cacheData = data;
-  cacheSessions = sessions;
-  sessionCount.textContent = String(sessions.length);
-  recordCount.textContent = String(total);
-  latestSession.textContent = newest
-    ? `${newest.records.length} 条 · ${new Date(newest.startedAt).toLocaleString()}`
-    : "暂无数据";
-  setButtons(sessions.length > 0);
-  setStatus("统计已更新。", "success");
-}
-async function downloadText(filename, text, mime) {
-  const blob = new Blob([text], { type: mime });
+
+async function downloadText(filename, text, mimeType) {
+  const blob = new Blob([text], { type: mimeType });
   const url = URL.createObjectURL(blob);
+
   try {
-    await chrome.downloads.download({ url, filename, saveAs: true });
+    await chrome.downloads.download({
+      url,
+      filename,
+      saveAs: true,
+    });
   } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 }
-function bundle(data, sessions) {
-  return {
-    formatVersion: 1,
-    exportedAt: new Date().toISOString(),
-    extensionVersion: "0.3.0",
-    sessionCount: sessions.length,
-    totalRecordCount: sessions.reduce((n, s) => n + s.records.length, 0),
-    sessionIndex: Array.isArray(data.sessionIndex) ? data.sessionIndex : [],
-    sessions,
-  };
+
+function escapeCsv(value) {
+  const text = String(value ?? "");
+  return `"${text.replaceAll('"', '""')}"`;
 }
-function csvEscape(value) {
-  return `"${String(value ?? "").replaceAll('"', '""')}"`;
-}
-function toCsv(session) {
+
+function sessionToCsv(session) {
   const columns = [
     "sessionId",
     "sessionStartedAt",
@@ -86,95 +71,171 @@ function toCsv(session) {
     "url",
     "appearedAt",
   ];
-  const rows = session.records.map((r) => [
+
+  const rows = session.records.map((record) => [
     session.sessionId,
     session.startedAt,
     session.lastUpdatedAt,
-    r.sequence,
-    r.postId,
-    r.username,
-    r.url,
-    r.appearedAt,
+    record.sequence,
+    record.postId,
+    record.username,
+    record.url,
+    record.appearedAt,
   ]);
+
   return [
-    columns.map(csvEscape).join(","),
-    ...rows.map((row) => row.map(csvEscape).join(",")),
+    columns.map(escapeCsv).join(","),
+    ...rows.map((row) => row.map(escapeCsv).join(",")),
   ].join("\n");
 }
-async function ensureData() {
-  await refreshStats();
-  if (!cacheData || !cacheSessions.length)
-    throw new Error("没有可导出的会话。");
+
+function updateButtonStates(hasSessions) {
+  exportAllJsonButton.disabled = !hasSessions;
+  exportLatestJsonButton.disabled = !hasSessions;
+  exportLatestCsvButton.disabled = !hasSessions;
+  clearAllButton.disabled = !hasSessions;
 }
-exportAll.addEventListener("click", async () => {
+
+async function refreshStats() {
+  setStatus("正在读取 IndexedDB…");
+
+  const stats = await sendMessage({
+    type: "GET_STATS",
+  });
+
+  latestSessionId = stats.latestSession?.sessionId ?? null;
+
+  sessionCountElement.textContent = String(stats.sessionCount);
+  recordCountElement.textContent = String(stats.totalRecordCount);
+  latestSessionElement.textContent = stats.latestSession
+    ? `${stats.latestSession.recordCount} 条 · ${new Date(stats.latestSession.startedAt).toLocaleString()}`
+    : "暂无数据";
+
+  updateButtonStates(stats.sessionCount > 0);
+  setStatus("统计已更新。", "success");
+}
+
+exportAllJsonButton.addEventListener("click", async () => {
   try {
-    setStatus("正在准备全部数据…");
-    await ensureData();
-    const b = bundle(cacheData, cacheSessions);
+    setStatus("正在读取并整理全部数据…");
+
+    const data = await sendMessage({
+      type: "EXPORT_ALL_DATA",
+    });
+
+    if (data.sessionCount === 0) {
+      throw new Error("没有可导出的会话。");
+    }
+
     await downloadText(
-      `x-home-post-logger-all-${safeTimestamp(b.exportedAt)}.json`,
-      JSON.stringify(b, null, 2),
+      `x-home-post-logger-all-${safeTimestampForFilename(data.exportedAt)}.json`,
+      JSON.stringify(data, null, 2),
       "application/json;charset=utf-8",
     );
+
     setStatus("全部数据导出已开始。", "success");
-  } catch (e) {
-    console.error(e);
-    setStatus(e.message || "导出失败。", "error");
+  } catch (error) {
+    console.error(error);
+    setStatus(error.message || "导出失败。", "error");
   }
 });
-exportLatestJson.addEventListener("click", async () => {
+
+exportLatestJsonButton.addEventListener("click", async () => {
   try {
-    setStatus("正在准备最新会话…");
-    await ensureData();
-    const s = latest(cacheSessions);
+    await refreshStats();
+
+    if (!latestSessionId) {
+      throw new Error("没有可导出的会话。");
+    }
+
+    setStatus("正在读取最新会话…");
+
+    const session = await sendMessage({
+      type: "GET_SESSION",
+      sessionId: latestSessionId,
+    });
+
+    if (!session) {
+      throw new Error("最新会话不存在。");
+    }
+
     await downloadText(
-      `x-home-post-logger-session-${safeTimestamp(s.startedAt)}.json`,
-      JSON.stringify(s, null, 2),
+      `x-home-post-logger-session-${safeTimestampForFilename(session.startedAt)}.json`,
+      JSON.stringify(session, null, 2),
       "application/json;charset=utf-8",
     );
+
     setStatus("最新会话 JSON 导出已开始。", "success");
-  } catch (e) {
-    console.error(e);
-    setStatus(e.message || "导出失败。", "error");
+  } catch (error) {
+    console.error(error);
+    setStatus(error.message || "导出失败。", "error");
   }
 });
-exportLatestCsv.addEventListener("click", async () => {
+
+exportLatestCsvButton.addEventListener("click", async () => {
   try {
-    setStatus("正在准备最新会话 CSV…");
-    await ensureData();
-    const s = latest(cacheSessions);
+    await refreshStats();
+
+    if (!latestSessionId) {
+      throw new Error("没有可导出的会话。");
+    }
+
+    setStatus("正在读取最新会话 CSV…");
+
+    const session = await sendMessage({
+      type: "GET_SESSION",
+      sessionId: latestSessionId,
+    });
+
+    if (!session) {
+      throw new Error("最新会话不存在。");
+    }
+
     await downloadText(
-      `x-home-post-logger-session-${safeTimestamp(s.startedAt)}.csv`,
-      "\uFEFF" + toCsv(s),
+      `x-home-post-logger-session-${safeTimestampForFilename(session.startedAt)}.csv`,
+      "\uFEFF" + sessionToCsv(session),
       "text/csv;charset=utf-8",
     );
+
     setStatus("最新会话 CSV 导出已开始。", "success");
-  } catch (e) {
-    console.error(e);
-    setStatus(e.message || "导出失败。", "error");
+  } catch (error) {
+    console.error(error);
+    setStatus(error.message || "导出失败。", "error");
   }
 });
-refreshButton.addEventListener("click", () =>
-  refreshStats().catch((e) => setStatus(e.message || "读取失败。", "error")),
-);
-clearAll.addEventListener("click", async () => {
-  if (
-    !confirm(
-      "确定清空 X Home Post Logger 的全部本地会话和记录吗？此操作无法撤销。",
-    )
-  )
+
+refreshStatsButton.addEventListener("click", () => {
+  refreshStats().catch((error) => {
+    console.error(error);
+    setStatus(error.message || "读取失败。", "error");
+  });
+});
+
+clearAllButton.addEventListener("click", async () => {
+  const confirmed = window.confirm(
+    "确定清空 X Home Post Logger 的全部 IndexedDB 会话和记录吗？此操作无法撤销。",
+  );
+
+  if (!confirmed) {
     return;
+  }
+
   try {
-    setStatus("正在清空本地数据…");
-    await chrome.storage.local.clear();
+    setStatus("正在清空 IndexedDB…");
+
+    await sendMessage({
+      type: "CLEAR_ALL_DATA",
+    });
+
     await refreshStats();
     setStatus("全部本地数据已清空。", "success");
-  } catch (e) {
-    console.error(e);
-    setStatus(e.message || "清空失败。", "error");
+  } catch (error) {
+    console.error(error);
+    setStatus(error.message || "清空失败。", "error");
   }
 });
-refreshStats().catch((e) => {
-  console.error(e);
-  setStatus(e.message || "读取失败。", "error");
+
+refreshStats().catch((error) => {
+  console.error(error);
+  setStatus(error.message || "读取失败。", "error");
 });
