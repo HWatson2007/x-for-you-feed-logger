@@ -12,10 +12,20 @@ const refreshStatsButton = document.getElementById("refresh-stats");
 const clearAllButton = document.getElementById("clear-all");
 
 let latestSessionId = null;
+let statusTimer = null;
 
+document.getElementById("version").textContent =
+  chrome.runtime.getManifest().version;
+
+// Success messages fade away; progress and errors stay until replaced.
 function setStatus(message, type = "") {
+  window.clearTimeout(statusTimer);
   statusElement.textContent = message;
   statusElement.className = type;
+
+  if (type === "success") {
+    statusTimer = window.setTimeout(() => setStatus(""), 2500);
+  }
 }
 
 function safeTimestampForFilename(value = new Date().toISOString()) {
@@ -101,34 +111,43 @@ function updateButtonStates(hasSessions) {
 }
 
 async function refreshStats() {
-  setStatus("正在读取 IndexedDB…");
-
   const stats = await sendMessage({
     type: "GET_STATS",
   });
 
   latestSessionId = stats.latestSession?.sessionId ?? null;
 
-  sessionCountElement.textContent = String(stats.sessionCount);
-  recordCountElement.textContent = String(stats.totalRecordCount);
+  sessionCountElement.textContent = stats.sessionCount.toLocaleString("en-US");
+  recordCountElement.textContent =
+    stats.totalRecordCount.toLocaleString("en-US");
   latestSessionElement.textContent = stats.latestSession
-    ? `${stats.latestSession.recordCount} 条 · ${new Date(stats.latestSession.startedAt).toLocaleString()}`
-    : "暂无数据";
+    ? formatSession(stats.latestSession)
+    : "No data yet";
 
   updateButtonStates(stats.sessionCount > 0);
-  setStatus("统计已更新。", "success");
+}
+
+function formatSession({ recordCount, startedAt }) {
+  const started = new Date(startedAt).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return `${recordCount} ${recordCount === 1 ? "post" : "posts"} · ${started}`;
 }
 
 exportAllJsonButton.addEventListener("click", async () => {
   try {
-    setStatus("正在读取并整理全部数据…");
+    setStatus("Preparing all data…");
 
     const data = await sendMessage({
       type: "EXPORT_ALL_DATA",
     });
 
     if (data.sessionCount === 0) {
-      throw new Error("没有可导出的会话。");
+      throw new Error("No sessions to export.");
     }
 
     await downloadText(
@@ -137,10 +156,10 @@ exportAllJsonButton.addEventListener("click", async () => {
       "application/json;charset=utf-8",
     );
 
-    setStatus("全部数据导出已开始。", "success");
+    setStatus("Export started.", "success");
   } catch (error) {
     console.error(error);
-    setStatus(error.message || "导出失败。", "error");
+    setStatus(error.message || "Export failed.", "error");
   }
 });
 
@@ -149,10 +168,10 @@ exportLatestJsonButton.addEventListener("click", async () => {
     await refreshStats();
 
     if (!latestSessionId) {
-      throw new Error("没有可导出的会话。");
+      throw new Error("No sessions to export.");
     }
 
-    setStatus("正在读取最新会话…");
+    setStatus("Reading latest session…");
 
     const session = await sendMessage({
       type: "GET_SESSION",
@@ -160,7 +179,7 @@ exportLatestJsonButton.addEventListener("click", async () => {
     });
 
     if (!session) {
-      throw new Error("最新会话不存在。");
+      throw new Error("Latest session not found.");
     }
 
     await downloadText(
@@ -169,10 +188,10 @@ exportLatestJsonButton.addEventListener("click", async () => {
       "application/json;charset=utf-8",
     );
 
-    setStatus("最新会话 JSON 导出已开始。", "success");
+    setStatus("JSON export started.", "success");
   } catch (error) {
     console.error(error);
-    setStatus(error.message || "导出失败。", "error");
+    setStatus(error.message || "Export failed.", "error");
   }
 });
 
@@ -181,10 +200,10 @@ exportLatestCsvButton.addEventListener("click", async () => {
     await refreshStats();
 
     if (!latestSessionId) {
-      throw new Error("没有可导出的会话。");
+      throw new Error("No sessions to export.");
     }
 
-    setStatus("正在读取最新会话 CSV…");
+    setStatus("Reading latest session…");
 
     const session = await sendMessage({
       type: "GET_SESSION",
@@ -192,7 +211,7 @@ exportLatestCsvButton.addEventListener("click", async () => {
     });
 
     if (!session) {
-      throw new Error("最新会话不存在。");
+      throw new Error("Latest session not found.");
     }
 
     await downloadText(
@@ -201,23 +220,30 @@ exportLatestCsvButton.addEventListener("click", async () => {
       "text/csv;charset=utf-8",
     );
 
-    setStatus("最新会话 CSV 导出已开始。", "success");
+    setStatus("CSV export started.", "success");
   } catch (error) {
     console.error(error);
-    setStatus(error.message || "导出失败。", "error");
+    setStatus(error.message || "Export failed.", "error");
   }
 });
 
 refreshStatsButton.addEventListener("click", () => {
-  refreshStats().catch((error) => {
-    console.error(error);
-    setStatus(error.message || "读取失败。", "error");
-  });
+  refreshStatsButton.classList.add("spinning");
+  refreshStats()
+    .then(() => setStatus("Stats updated.", "success"))
+    .catch((error) => {
+      console.error(error);
+      setStatus(error.message || "Could not read data.", "error");
+    });
+});
+
+refreshStatsButton.addEventListener("animationend", () => {
+  refreshStatsButton.classList.remove("spinning");
 });
 
 clearAllButton.addEventListener("click", async () => {
   const confirmed = window.confirm(
-    "确定清空 X Home Post Logger 的全部 IndexedDB 会话和记录吗？此操作无法撤销。",
+    "Delete every session and record stored by X Home Post Logger? This cannot be undone.",
   );
 
   if (!confirmed) {
@@ -225,21 +251,21 @@ clearAllButton.addEventListener("click", async () => {
   }
 
   try {
-    setStatus("正在清空 IndexedDB…");
+    setStatus("Clearing…");
 
     await sendMessage({
       type: "CLEAR_ALL_DATA",
     });
 
     await refreshStats();
-    setStatus("全部本地数据已清空。", "success");
+    setStatus("All data cleared.", "success");
   } catch (error) {
     console.error(error);
-    setStatus(error.message || "清空失败。", "error");
+    setStatus(error.message || "Could not clear data.", "error");
   }
 });
 
 refreshStats().catch((error) => {
   console.error(error);
-  setStatus(error.message || "读取失败。", "error");
+  setStatus(error.message || "Could not read data.", "error");
 });
