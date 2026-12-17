@@ -1,4 +1,8 @@
-# X Home Post Logger 0.4.0
+# X Home Post Logger 0.5.0
+
+0.5.0 起广告帖也会记录，并给每条记录加上两个标记：`isAd`（是否广告）和 `tab`（出现时选中的 Home 标签页名称，按页面显示的文字保存）。会话内仍按 `postId` 去重，标记以首次出现时为准。旧记录没有这两个字段。
+
+0.4.1 适配 X 的新版页面（目前仅部分地区可见，帖子节点不再带 `data-testid` 和 `<time>`），同时保留旧版页面支持。
 
 0.4.0 将持久化层从 `chrome.storage.local` 改为 IndexedDB。采集逻辑、会话定义、会话内去重、X 站内路由行为和弹窗按钮保持不变。
 
@@ -37,6 +41,8 @@ x-home-post-logger
   postId: "...",
   username: "...",
   url: "...",
+  isAd: false,
+  tab: "For you",
   appearedAt: "..."
 }
 ```
@@ -59,9 +65,9 @@ x-home-post-logger
 3. 开启“开发者模式”。
 4. 删除或停用旧版本。
 5. 点击“加载已解压的扩展程序”。
-6. 选择 `x-home-post-logger-0.4.0` 文件夹。
+6. 选择 `x-home-post-logger-0.5.0` 文件夹。
 7. 打开或刷新 `https://x.com/home`。
-8. 确认扩展页显示版本 `0.4.0`。
+8. 确认扩展页显示版本 `0.5.0`。
 
 ## GUI
 

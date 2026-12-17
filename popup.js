@@ -69,6 +69,8 @@ function sessionToCsv(session) {
     "postId",
     "username",
     "url",
+    "tab",
+    "isAd",
     "appearedAt",
   ];
 
@@ -80,6 +82,8 @@ function sessionToCsv(session) {
     record.postId,
     record.username,
     record.url,
+    record.tab,
+    record.isAd,
     record.appearedAt,
   ]);
 

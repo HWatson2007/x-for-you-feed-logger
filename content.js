@@ -2,6 +2,11 @@
   "use strict";
 
   const LOG_PREFIX = "[X Post Logger]";
+  // X serves two different timeline UIs depending on region, so match both.
+  const POST_SELECTOR = [
+    "article[data-testid='tweet']", // legacy UI
+    "[role='article'][data-href]", // new UI
+  ].join(",");
   const processedArticles = new WeakSet();
   const recordedPostIds = new Set();
 
@@ -60,33 +65,86 @@
     log("Session created:", sessionId);
   }
 
-  function extractPost(article) {
-    const timeElements = article.querySelectorAll("a[href*='/status/'] time");
+  // Returns the post's own permalink and whether it is an ad, or null for
+  // unrecognized markup. Neither UI renders a timestamp on ads.
+  function findPermalink(article) {
+    // New UI: the permalink is on the container, and the "Ad" marker and the
+    // timestamp are elements listed in aria-labelledby.
+    if (article.dataset.href) {
+      const labelIds = article.getAttribute("aria-labelledby")?.split(" ") ?? [];
+      const hasLabel = (name) =>
+        labelIds.some(
+          (id) =>
+            id.endsWith(`-${name}`) &&
+            article.querySelector(`#${CSS.escape(id)}`),
+        );
+      const isAd = hasLabel("promoted");
 
-    for (const timeElement of timeElements) {
-      const link = timeElement.closest("a");
-
-      if (!link) {
-        continue;
+      if (!isAd && !hasLabel("time")) {
+        return null;
       }
 
-      const url = new URL(link.href, location.origin);
-      const match = url.pathname.match(/^\/([^/]+)\/status\/(\d+)/);
-
-      if (!match) {
-        continue;
-      }
-
-      const [, username, postId] = match;
-
-      return {
-        postId,
-        username,
-        url: `https://x.com/${username}/status/${postId}`,
-      };
+      return { href: article.dataset.href, isAd };
     }
 
-    return null;
+    const timeLink = article
+      .querySelector("a[href*='/status/'] time")
+      ?.closest("a");
+
+    if (timeLink) {
+      return { href: timeLink.href, isAd: false };
+    }
+
+    // Legacy UI ad: take a status link under the author's own name (such as a
+    // photo link), not a link to someone else's post.
+    const authorPath = article
+      .querySelector("[data-testid='User-Name'] a[href]")
+      ?.getAttribute("href");
+    const adLink =
+      authorPath && article.querySelector(`a[href^='${authorPath}/status/']`);
+
+    return adLink ? { href: adLink.href, isAd: true } : null;
+  }
+
+  // Name of the selected Home tab, as displayed ("For you", "Following", ...).
+  function currentTab() {
+    const tab = document.querySelector(
+      "[role='tablist'] [role='tab'][aria-selected='true']",
+    );
+
+    if (!tab) {
+      return "";
+    }
+
+    // The new UI renders the label twice, so take only the first text node.
+    const walker = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
+
+    return walker.nextNode()?.textContent.trim() ?? "";
+  }
+
+  function extractPost(article) {
+    const permalink = findPermalink(article);
+
+    if (!permalink) {
+      return null;
+    }
+
+    const url = new URL(permalink.href, location.origin);
+    const match = url.pathname.match(/^\/([^/]+)\/status\/(\d+)/);
+
+    if (!match) {
+      return null;
+    }
+
+    const [, username, postId] = match;
+
+    return {
+      postId,
+      username,
+      url: `https://x.com/${username}/status/${postId}`,
+      isAd: permalink.isAd,
+      tab: currentTab(),
+    };
   }
 
   async function appendPostToSession(post) {
@@ -101,6 +159,8 @@
         postId: post.postId,
         username: post.username,
         url: post.url,
+        isAd: post.isAd,
+        tab: post.tab,
         appearedAt: new Date().toISOString(),
       },
     });
@@ -146,11 +206,11 @@
       return;
     }
 
-    if (node.matches("article[data-testid='tweet']")) {
+    if (node.matches(POST_SELECTOR)) {
       processArticle(node);
     }
 
-    const articles = node.querySelectorAll("article[data-testid='tweet']");
+    const articles = node.querySelectorAll(POST_SELECTOR);
 
     for (const article of articles) {
       processArticle(article);
@@ -162,7 +222,7 @@
       return;
     }
 
-    const articles = document.querySelectorAll("article[data-testid='tweet']");
+    const articles = document.querySelectorAll(POST_SELECTOR);
 
     for (const article of articles) {
       processArticle(article);

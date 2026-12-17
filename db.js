@@ -125,6 +125,8 @@ export async function appendRecord(sessionId, record) {
     postId: record.postId,
     username: record.username,
     url: record.url,
+    isAd: record.isAd,
+    tab: record.tab,
     appearedAt: record.appearedAt,
   });
 
@@ -220,7 +222,7 @@ export async function exportAllData() {
     formatVersion: 2,
     storageEngine: "IndexedDB",
     exportedAt: new Date().toISOString(),
-    extensionVersion: "0.4.0",
+    extensionVersion: chrome.runtime.getManifest().version,
     sessionCount: completeSessions.length,
     totalRecordCount: completeSessions.reduce(
       (total, session) => total + session.records.length,
