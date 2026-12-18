@@ -7,6 +7,9 @@
     "article[data-testid='tweet']", // legacy UI
     "[role='article'][data-href]", // new UI
   ].join(",");
+  // How long to wait after the page has loaded for the first record before
+  // warning that nothing is being recorded.
+  const NO_POSTS_DELAY_MS = 8000;
   const processedArticles = new WeakSet();
   const recordedPostIds = new Set();
 
@@ -17,6 +20,10 @@
   let currentUrl = location.href;
   let writeQueue = Promise.resolve();
   let sessionReady = false;
+  let savedCount = 0;
+  let noticeTimer = null;
+  let noticeHost = null;
+  let noticeDismissed = false;
 
   function isHomePage() {
     return location.pathname === "/home";
@@ -50,6 +57,181 @@
         resolve(response.result);
       });
     });
+  }
+
+  const NOTICE_CSS = `
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      z-index: 2147483647;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: max-content;
+      max-width: min(92vw, 560px);
+      padding: 10px 10px 10px 16px;
+      border-radius: 16px;
+      background: rgb(64 64 64 / 92%);
+      color: #fff;
+      font: 500 15px/20px TwitterChirp, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+      backdrop-filter: blur(16px);
+      transform: translateX(-50%);
+      animation: drop 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    svg {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    button {
+      border: 0;
+      outline: 0;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      transition: background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .action {
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: rgb(255 255 255 / 16%);
+    }
+    .close {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border-radius: 999px;
+      background: transparent;
+    }
+    .close svg {
+      width: 18px;
+      height: 18px;
+    }
+    button:hover,
+    button:focus-visible {
+      background: rgb(255 255 255 / 26%);
+    }
+    @keyframes drop {
+      from {
+        opacity: 0;
+        transform: translate(-50%, -8px);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .toast {
+        animation: none;
+      }
+    }
+  `;
+
+  function createIcon(...paths) {
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNamespace, "svg");
+
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+
+    for (const definition of paths) {
+      const path = document.createElementNS(svgNamespace, "path");
+      path.setAttribute("d", definition);
+      svg.append(path);
+    }
+
+    return svg;
+  }
+
+  function showNotice() {
+    if (noticeHost || noticeDismissed) {
+      return;
+    }
+
+    // A shadow root keeps X's own styles out of the notice, and vice versa.
+    const host = document.createElement("div");
+    host.id = "x-post-logger-notice";
+    const root = host.attachShadow({ mode: "closed" });
+
+    const style = document.createElement("style");
+    style.textContent = NOTICE_CSS;
+
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    toast.setAttribute("role", "alert");
+
+    const message = document.createElement("span");
+    message.textContent = "Post Logger hasn't recorded any posts yet.";
+
+    const reload = document.createElement("button");
+    reload.className = "action";
+    reload.textContent = "Reload";
+    reload.addEventListener("click", () => location.reload());
+
+    const close = document.createElement("button");
+    close.className = "close";
+    close.setAttribute("aria-label", "Dismiss");
+    close.append(createIcon("M6 6l12 12M18 6 6 18"));
+    close.addEventListener("click", () => {
+      noticeDismissed = true;
+      hideNotice();
+    });
+
+    toast.append(
+      createIcon("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7.5v5.5M12 16.5h.01"),
+      message,
+      reload,
+      close,
+    );
+    root.append(style, toast);
+    document.documentElement.append(host);
+    noticeHost = host;
+    log("No posts recorded yet; notice shown.");
+  }
+
+  function hideNotice() {
+    noticeHost?.remove();
+    noticeHost = null;
+  }
+
+  // Warns when Home has finished loading but nothing has been recorded: the
+  // markup may have changed again, or the extension may not be responding.
+  function scheduleNoPostsCheck() {
+    window.clearTimeout(noticeTimer);
+
+    const start = () => {
+      window.clearTimeout(noticeTimer);
+      noticeTimer = window.setTimeout(check, NO_POSTS_DELAY_MS);
+    };
+
+    const check = () => {
+      if (!isHomePage() || savedCount > 0) {
+        return;
+      }
+
+      // Background tabs may not have rendered the timeline yet.
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", scheduleNoPostsCheck, {
+          once: true,
+        });
+        return;
+      }
+
+      showNotice();
+    };
+
+    if (document.readyState === "complete") {
+      start();
+    } else {
+      window.addEventListener("load", start, { once: true });
+    }
   }
 
   async function createCurrentSession() {
@@ -165,6 +347,8 @@
       },
     });
 
+    savedCount += 1;
+    hideNotice();
     log("Saved:", savedRecord);
   }
 
@@ -254,14 +438,25 @@
     log("Observer started.");
   }
 
-  function enterHomePage() {
+  // scanExisting is only safe on a direct page load. When returning to Home
+  // from another page (Back in particular), the previous page's posts can
+  // still be in the DOM at that moment, and scanning would record them as
+  // Home posts. Home's own posts are then picked up as they are rendered.
+  function enterHomePage({ scanExisting }) {
     log("Entered Home.");
     startObserver();
-    scanExistingPosts();
+
+    if (scanExisting) {
+      scanExistingPosts();
+    }
+
+    scheduleNoPostsCheck();
   }
 
   function leaveHomePage() {
     log("Left Home. Collection paused; session retained.");
+    window.clearTimeout(noticeTimer);
+    hideNotice();
   }
 
   function handleRouteChange() {
@@ -277,7 +472,7 @@
     currentUrl = newUrl;
 
     if (!wasHome && nowHome) {
-      enterHomePage();
+      enterHomePage({ scanExisting: false });
     } else if (wasHome && !nowHome) {
       leaveHomePage();
     }
@@ -312,7 +507,7 @@
     startObserver();
 
     if (isHomePage()) {
-      enterHomePage();
+      enterHomePage({ scanExisting: true });
     } else {
       log("Session active. Open Home to begin collection.");
     }
@@ -320,5 +515,10 @@
 
   initialize().catch((initializationError) => {
     error("Initialization failed:", initializationError);
+
+    // Nothing will be recorded on this page, so say so.
+    if (isHomePage()) {
+      scheduleNoPostsCheck();
+    }
   });
 })();
