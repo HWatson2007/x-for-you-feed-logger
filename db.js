@@ -126,7 +126,9 @@ export async function appendRecord(sessionId, record) {
     username: record.username,
     url: record.url,
     isAd: record.isAd,
+    origin: record.origin,
     tab: record.tab,
+    sourcePostId: record.sourcePostId,
     appearedAt: record.appearedAt,
   });
 

@@ -81,6 +81,8 @@ function sessionToCsv(session) {
     "url",
     "tab",
     "isAd",
+    "origin",
+    "sourcePostId",
     "appearedAt",
   ];
 
@@ -94,6 +96,8 @@ function sessionToCsv(session) {
     record.url,
     record.tab,
     record.isAd,
+    record.origin,
+    record.sourcePostId,
     record.appearedAt,
   ]);
 

@@ -13,12 +13,12 @@
   // Post pages (/<user>/status/<id>) can end with a "Discover more" section
   // of recommended posts. Not every post page has one.
   const DISCOVER_LABEL = "Discover more";
-  const DETAIL_PATH = /^\/[^/]+\/status\/\d+\/?$/;
+  const DETAIL_PATH = /^\/[^/]+\/status\/(\d+)\/?$/;
   const DISCOVER_MODULE_SELECTOR = "li[data-key^='tweetdetailrelatedtweets']";
   // How long to wait for posts to show up once the section is on the page.
   const DISCOVER_DELAY_MS = 3000;
   const processedArticles = new WeakSet();
-  const recordedPostIds = new Set();
+  const recordedKeys = new Set();
 
   const sessionId = crypto.randomUUID();
   const startedAt = new Date().toISOString();
@@ -423,14 +423,19 @@
     }
 
     const [, username, postId] = match;
+    const fromPostPage = pageType === "detail";
 
+    // Three independent tags: isAd, tab (the Home tab it was shown in), and
+    // origin (the Home timeline, or the Discover more section of a post page).
     return {
       postId,
       username,
       url: `https://x.com/${username}/status/${postId}`,
       isAd: permalink.isAd,
-      tab: pageType === "detail" ? DISCOVER_LABEL : currentTab(),
-      source: pageType,
+      origin: fromPostPage ? "discover" : "home",
+      tab: fromPostPage ? "" : currentTab(),
+      // The post whose page the recommendation was shown on.
+      sourcePostId: fromPostPage ? DETAIL_PATH.exec(location.pathname)[1] : "",
     };
   }
 
@@ -447,12 +452,14 @@
         username: post.username,
         url: post.url,
         isAd: post.isAd,
+        origin: post.origin,
         tab: post.tab,
+        sourcePostId: post.sourcePostId,
         appearedAt: new Date().toISOString(),
       },
     });
 
-    if (post.source === "home") {
+    if (post.origin === "home") {
       homeSavedCount += 1;
       hideNotice("home");
     }
@@ -460,13 +467,20 @@
     log("Saved:", savedRecord);
   }
 
+  // A post is recorded once per place it appeared: in the Home timeline, or
+  // under each post page whose Discover more section recommended it. That
+  // keeps every "recommended under" link, which is what rebuilds the chains.
+  function dedupKey(post) {
+    return `${post.postId}|${post.sourcePostId}`;
+  }
+
   function enqueuePost(post) {
-    recordedPostIds.add(post.postId);
+    recordedKeys.add(dedupKey(post));
 
     writeQueue = writeQueue
       .then(() => appendPostToSession(post))
       .catch((writeError) => {
-        recordedPostIds.delete(post.postId);
+        recordedKeys.delete(dedupKey(post));
         error("Write failed:", post.postId, writeError);
       });
   }
@@ -498,7 +512,7 @@
       hideNotice("discover");
     }
 
-    if (recordedPostIds.has(post.postId)) {
+    if (recordedKeys.has(dedupKey(post))) {
       debug("Duplicate skipped:", post.postId);
       return;
     }

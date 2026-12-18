@@ -1,10 +1,25 @@
-# X Home Post Logger 0.8.0
+# X Home Post Logger 0.8.1
 
-0.8.0 开始记录帖子详情页（`/<用户>/status/<id>`）底部的 “Discover more” 推荐。这些记录的 `tab` 字段为 `Discover more`。只记推荐帖，不记详情页上的帖子本身和回复。从 Timeline 点进去、点推荐再进下一个详情页，或者直接打开某个详情页，都会记录。
+0.8.1 把每条记录的标记拆成三个互相独立的字段，并记录推荐的来源：
+
+| 字段 | 含义 |
+|---|---|
+| `isAd` | 是不是广告 |
+| `tab` | 在 Home 的哪个标签页里出现（`For you`、`Following` 等）。详情页推荐没有标签页，为空 |
+| `origin` | 出处：`home`（Home 时间线）或 `discover`（帖子详情页底部的 Discover more） |
+| `sourcePostId` | 仅 `discover` 记录有：这条推荐出现在哪个帖子的详情页下面。`home` 记录为空 |
+
+从推荐里点进下一个详情页时，下一页的推荐会以新的详情页帖子为来源，把 `sourcePostId` 连起来就能还原“推荐里点推荐”的路径。0.8.0 中详情页推荐的 `tab` 是 `Discover more`，没有 `origin` 和 `sourcePostId`；0.8.1 起不再这样记。导出的 CSV 增加了 `origin`、`sourcePostId` 两列。
+
+去重：会话内按“`postId` + 来源”去重，也就是同一个帖子在每个出处各记一次：在 Home 时间线里记一次，在每个不同帖子的 Discover more 下面各记一次，这样每一条“在 A 下面被推荐”的关系都会保留。同一个出处里重复出现（比如滚动导致重新渲染，或在 For you 和 Following 里都看到）不会重复记录，`tab` 以第一次为准。这意味着同一个 `postId` 可能有多条记录，统计帖子数量时请按 `postId` 去重。
+
+# 0.8.0
+
+0.8.0 开始记录帖子详情页（`/<用户>/status/<id>`）底部的 “Discover more” 推荐。这些记录的 `tab` 字段为 `Discover more`（0.8.1 起改用 `origin` 字段）。只记推荐帖，不记详情页上的帖子本身和回复。从 Timeline 点进去、点推荐再进下一个详情页，或者直接打开某个详情页，都会记录。
 
 - 识别方式：X 的 “Discover more” 有两种形态：一种是独立的相关帖子容器（一般 4 条）；另一种是挂在最后一条回复下面的单条推荐（作者可能与上面的帖子相同）。插件按“与 Discover more 标题在同一个列表项里、排在标题之后的帖子”识别，同时兼容相关帖子容器。
 - 提示：并不是每个详情页都有 Discover more，所以没有这个区域不会提示。只有页面上已经出现 Discover more（标题或相关帖子容器），3 秒后却一条帖子也没读出来时，才会在页面顶部提示 `Post Logger couldn't read the Discover more section.`。如果标题和容器都被改名，插件无法察觉。
-- 会话内仍按 `postId` 去重：同一个帖子先在 Timeline 出现过，之后在推荐里再出现，不会重复记录，`tab` 以第一次为准。
+- 去重：0.8.0 按 `postId`；0.8.1 起改为按“`postId` + 来源”，见上。
 - 原有的 Home 提示不受影响，改为只看 Home 上是否有记录写入。
 
 0.7.1 修复误记录：从别人的主页、帖子详情页等点“返回”回到 Home 时，插件会立刻扫描页面上尚未被替换的上一页内容，把那些帖子当成 Home 的帖子记下来（`tab` 为空或是 `Posts`、`Replies`、`All` 等）。现在只有直接打开 `/home` 时才扫描现有内容，从其他页面回到 Home 后只记录新渲染出来的帖子。已经存进数据库的误记录不会被自动清理，可以按 `tab` 不是 Home 标签页的特征筛掉。
@@ -55,7 +70,9 @@ x-home-post-logger
   username: "...",
   url: "...",
   isAd: false,
+  origin: "home",
   tab: "For you",
+  sourcePostId: "",
   appearedAt: "..."
 }
 ```
@@ -78,9 +95,9 @@ x-home-post-logger
 3. 开启“开发者模式”。
 4. 删除或停用旧版本。
 5. 点击“加载已解压的扩展程序”。
-6. 选择 `x-home-post-logger-0.8.0` 文件夹。
+6. 选择 `x-home-post-logger-0.8.1` 文件夹。
 7. 打开或刷新 `https://x.com/home`。
-8. 确认扩展页显示版本 `0.8.0`。
+8. 确认扩展页显示版本 `0.8.1`。
 
 ## GUI
 
