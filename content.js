@@ -10,6 +10,13 @@
   // How long to wait after the page has loaded for the first record before
   // warning that nothing is being recorded.
   const NO_POSTS_DELAY_MS = 8000;
+  // Post pages (/<user>/status/<id>) can end with a "Discover more" section
+  // of recommended posts. Not every post page has one.
+  const DISCOVER_LABEL = "Discover more";
+  const DETAIL_PATH = /^\/[^/]+\/status\/\d+\/?$/;
+  const DISCOVER_MODULE_SELECTOR = "li[data-key^='tweetdetailrelatedtweets']";
+  // How long to wait for posts to show up once the section is on the page.
+  const DISCOVER_DELAY_MS = 3000;
   const processedArticles = new WeakSet();
   const recordedPostIds = new Set();
 
@@ -20,13 +27,37 @@
   let currentUrl = location.href;
   let writeQueue = Promise.resolve();
   let sessionReady = false;
-  let savedCount = 0;
+  let homeSavedCount = 0;
   let noticeTimer = null;
   let noticeHost = null;
-  let noticeDismissed = false;
+  let noticeKind = null;
+  let noticeDismissKey = null;
+  const dismissedNotices = new Set();
+  let discoverTimer = null;
+  // Posts read from the Discover more section, per post page.
+  const discoverCounts = new Map();
+  let currentPage = describePage(location.pathname);
+
+  function pageTypeOf(pathname) {
+    if (pathname === "/home") {
+      return "home";
+    }
+
+    return DETAIL_PATH.test(pathname) ? "detail" : "other";
+  }
+
+  // "key" tells pages apart: each post page is its own page.
+  function describePage(pathname) {
+    const type = pageTypeOf(pathname);
+
+    return {
+      type,
+      key: type === "detail" ? pathname.replace(/\/$/, "") : type,
+    };
+  }
 
   function isHomePage() {
-    return location.pathname === "/home";
+    return pageTypeOf(location.pathname) === "home";
   }
 
   function log(...args) {
@@ -150,8 +181,10 @@
     return svg;
   }
 
-  function showNotice() {
-    if (noticeHost || noticeDismissed) {
+  // Only one notice is shown at a time. kind says which check raised it, and
+  // dismissKey (default: kind) what a click on the close button silences.
+  function showNotice(kind, text, dismissKey = kind) {
+    if (noticeHost || dismissedNotices.has(dismissKey)) {
       return;
     }
 
@@ -168,7 +201,7 @@
     toast.setAttribute("role", "alert");
 
     const message = document.createElement("span");
-    message.textContent = "Post Logger hasn't recorded any posts yet.";
+    message.textContent = text;
 
     const reload = document.createElement("button");
     reload.className = "action";
@@ -180,7 +213,7 @@
     close.setAttribute("aria-label", "Dismiss");
     close.append(createIcon("M6 6l12 12M18 6 6 18"));
     close.addEventListener("click", () => {
-      noticeDismissed = true;
+      dismissedNotices.add(dismissKey);
       hideNotice();
     });
 
@@ -193,12 +226,19 @@
     root.append(style, toast);
     document.documentElement.append(host);
     noticeHost = host;
-    log("No posts recorded yet; notice shown.");
+    noticeKind = kind;
+    log(`Notice shown (${kind}).`);
   }
 
-  function hideNotice() {
+  // With a kind, hides the notice only if that check raised it.
+  function hideNotice(kind) {
+    if (kind && kind !== noticeKind) {
+      return;
+    }
+
     noticeHost?.remove();
     noticeHost = null;
+    noticeKind = null;
   }
 
   // Warns when Home has finished loading but nothing has been recorded: the
@@ -212,7 +252,7 @@
     };
 
     const check = () => {
-      if (!isHomePage() || savedCount > 0) {
+      if (!isHomePage() || homeSavedCount > 0) {
         return;
       }
 
@@ -224,7 +264,7 @@
         return;
       }
 
-      showNotice();
+      showNotice("home", "Post Logger hasn't recorded any posts yet.");
     };
 
     if (document.readyState === "complete") {
@@ -232,6 +272,70 @@
     } else {
       window.addEventListener("load", start, { once: true });
     }
+  }
+
+  function findDiscoverHeading() {
+    return [...document.querySelectorAll("h2")].find(
+      (heading) =>
+        heading.textContent.trim().toLowerCase() === DISCOVER_LABEL.toLowerCase(),
+    );
+  }
+
+  // A recommended post is either inside X's related-posts item, or follows the
+  // "Discover more" heading within the same list item. The second form covers
+  // the variant where the section holds a single post by the same author and
+  // sits inside the last reply's item.
+  function isDiscoverPost(article) {
+    if (article.closest(DISCOVER_MODULE_SELECTOR)) {
+      return true;
+    }
+
+    const heading = findDiscoverHeading();
+    const item = heading?.closest("li");
+
+    return Boolean(
+      item &&
+        item.contains(article) &&
+        heading.compareDocumentPosition(article) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  }
+
+  // Warns when the Discover more section is on the page but no post could be
+  // read from it, which means its markup has probably changed. A page without
+  // the section is normal and not reported.
+  function scheduleDiscoverCheck() {
+    if (discoverTimer) {
+      return;
+    }
+
+    discoverTimer = window.setTimeout(() => {
+      discoverTimer = null;
+
+      const page = describePage(location.pathname);
+
+      if (page.type !== "detail" || discoverCounts.get(page.key) > 0) {
+        return;
+      }
+
+      if (!document.querySelector(DISCOVER_MODULE_SELECTOR) && !findDiscoverHeading()) {
+        return;
+      }
+
+      // Background tabs may not have rendered the section yet.
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", scheduleDiscoverCheck, {
+          once: true,
+        });
+        return;
+      }
+
+      showNotice(
+        "discover",
+        "Post Logger couldn't read the Discover more section.",
+        `discover@${page.key}`,
+      );
+    }, DISCOVER_DELAY_MS);
   }
 
   async function createCurrentSession() {
@@ -304,7 +408,7 @@
     return walker.nextNode()?.textContent.trim() ?? "";
   }
 
-  function extractPost(article) {
+  function extractPost(article, pageType) {
     const permalink = findPermalink(article);
 
     if (!permalink) {
@@ -325,7 +429,8 @@
       username,
       url: `https://x.com/${username}/status/${postId}`,
       isAd: permalink.isAd,
-      tab: currentTab(),
+      tab: pageType === "detail" ? DISCOVER_LABEL : currentTab(),
+      source: pageType,
     };
   }
 
@@ -347,8 +452,11 @@
       },
     });
 
-    savedCount += 1;
-    hideNotice();
+    if (post.source === "home") {
+      homeSavedCount += 1;
+      hideNotice("home");
+    }
+
     log("Saved:", savedRecord);
   }
 
@@ -363,18 +471,31 @@
       });
   }
 
-  function processArticle(article) {
+  function processArticle(article, pageType) {
     if (processedArticles.has(article)) {
+      return;
+    }
+
+    // On post pages only the recommendations count, not the post or replies.
+    // Skipped articles are not marked, so they can still qualify later.
+    if (pageType === "detail" && !isDiscoverPost(article)) {
       return;
     }
 
     processedArticles.add(article);
 
-    const post = extractPost(article);
+    const post = extractPost(article, pageType);
 
     if (!post) {
       debug("Could not extract a post from article.");
       return;
+    }
+
+    if (pageType === "detail") {
+      const { key } = describePage(location.pathname);
+
+      discoverCounts.set(key, (discoverCounts.get(key) ?? 0) + 1);
+      hideNotice("discover");
     }
 
     if (recordedPostIds.has(post.postId)) {
@@ -385,31 +506,31 @@
     enqueuePost(post);
   }
 
-  function scanNode(node) {
+  function scanNode(node, pageType) {
     if (!(node instanceof Element)) {
       return;
     }
 
     if (node.matches(POST_SELECTOR)) {
-      processArticle(node);
+      processArticle(node, pageType);
     }
 
     const articles = node.querySelectorAll(POST_SELECTOR);
 
     for (const article of articles) {
-      processArticle(article);
+      processArticle(article, pageType);
     }
   }
 
-  function scanExistingPosts() {
-    if (!isHomePage()) {
+  function scanExistingPosts(pageType) {
+    if (pageTypeOf(location.pathname) !== pageType) {
       return;
     }
 
     const articles = document.querySelectorAll(POST_SELECTOR);
 
     for (const article of articles) {
-      processArticle(article);
+      processArticle(article, pageType);
     }
   }
 
@@ -419,14 +540,20 @@
     }
 
     observer = new MutationObserver((mutations) => {
-      if (!isHomePage()) {
+      const pageType = pageTypeOf(location.pathname);
+
+      if (pageType === "other") {
         return;
       }
 
       for (const mutation of mutations) {
         for (const addedNode of mutation.addedNodes) {
-          scanNode(addedNode);
+          scanNode(addedNode, pageType);
         }
+      }
+
+      if (pageType === "detail") {
+        scheduleDiscoverCheck();
       }
     });
 
@@ -447,7 +574,7 @@
     startObserver();
 
     if (scanExisting) {
-      scanExistingPosts();
+      scanExistingPosts("home");
     }
 
     scheduleNoPostsCheck();
@@ -456,7 +583,41 @@
   function leaveHomePage() {
     log("Left Home. Collection paused; session retained.");
     window.clearTimeout(noticeTimer);
-    hideNotice();
+    hideNotice("home");
+  }
+
+  function enterDetailPage({ scanExisting }) {
+    log("Entered a post page.");
+    startObserver();
+
+    if (scanExisting) {
+      scanExistingPosts("detail");
+    }
+
+    scheduleDiscoverCheck();
+  }
+
+  function leaveDetailPage() {
+    log("Left a post page.");
+    window.clearTimeout(discoverTimer);
+    discoverTimer = null;
+    hideNotice("discover");
+  }
+
+  function enterPage(page, options) {
+    if (page.type === "home") {
+      enterHomePage(options);
+    } else if (page.type === "detail") {
+      enterDetailPage(options);
+    }
+  }
+
+  function leavePage(page) {
+    if (page.type === "home") {
+      leaveHomePage();
+    } else if (page.type === "detail") {
+      leaveDetailPage();
+    }
   }
 
   function handleRouteChange() {
@@ -466,16 +627,17 @@
       return;
     }
 
-    const wasHome = new URL(currentUrl).pathname === "/home";
-    const nowHome = isHomePage();
-
     currentUrl = newUrl;
 
-    if (!wasHome && nowHome) {
-      enterHomePage({ scanExisting: false });
-    } else if (wasHome && !nowHome) {
-      leaveHomePage();
+    const previousPage = currentPage;
+    currentPage = describePage(location.pathname);
+
+    if (currentPage.key === previousPage.key) {
+      return;
     }
+
+    leavePage(previousPage);
+    enterPage(currentPage, { scanExisting: false });
   }
 
   function installRouteHooks() {
@@ -506,10 +668,10 @@
     installRouteHooks();
     startObserver();
 
-    if (isHomePage()) {
-      enterHomePage({ scanExisting: true });
+    if (currentPage.type === "other") {
+      log("Session active. Open Home or a post to begin collection.");
     } else {
-      log("Session active. Open Home to begin collection.");
+      enterPage(currentPage, { scanExisting: true });
     }
   }
 
@@ -517,8 +679,10 @@
     error("Initialization failed:", initializationError);
 
     // Nothing will be recorded on this page, so say so.
-    if (isHomePage()) {
+    if (currentPage.type === "home") {
       scheduleNoPostsCheck();
+    } else if (currentPage.type === "detail") {
+      scheduleDiscoverCheck();
     }
   });
 })();
