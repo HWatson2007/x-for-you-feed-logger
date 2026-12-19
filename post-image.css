@@ -1,0 +1,68 @@
+.xpti-dialog {
+  box-sizing: border-box;
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 16px;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  color: #0f1419;
+  font: 15px/20px TwitterChirp, system-ui, sans-serif;
+}
+
+.xpti-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.xpti-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+/* A long post scrolls here; the buttons stay in view. */
+.xpti-preview {
+  min-height: 120px;
+  overflow: auto;
+  border-radius: 14px;
+  background: #eff1f2;
+  text-align: center;
+}
+
+.xpti-preview:not(:has(img)) {
+  display: grid;
+  place-content: center;
+  padding: 16px;
+}
+
+.xpti-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.xpti-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.xpti-actions button {
+  padding: 8px 16px;
+  border: 1px solid #cfd9de;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.xpti-actions button.xpti-primary {
+  border-color: #0f1419;
+  background: #0f1419;
+  color: #fff;
+}

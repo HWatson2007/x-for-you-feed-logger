@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "X Home Post Logger",
-  "version": "0.9.0",
-  "description": "Records unique posts from the X.com Home timeline using IndexedDB and exports sessions through a simple GUI. Can also hide the right sidebar on X.",
+  "version": "0.10.0",
+  "description": "Records unique posts from the X.com Home timeline using IndexedDB and exports sessions through a simple GUI. Can also hide the right sidebar and add a Screenshot item to the Share menu on X.",
   "permissions": ["storage", "downloads", "declarativeNetRequestWithHostAccess"],
   "host_permissions": ["https://x.com/*", "https://api.x.com/*"],
   "declarative_net_request": {
@@ -29,6 +29,12 @@
       "js": ["hide-sidebar.js"],
       "css": ["hide-sidebar.css"],
       "run_at": "document_start"
+    },
+    {
+      "matches": ["https://x.com/*"],
+      "js": ["post-image-render.js", "post-image.js"],
+      "css": ["post-image.css"],
+      "run_at": "document_idle"
     }
   ]
 }

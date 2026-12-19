@@ -10,10 +10,24 @@ const exportLatestJsonButton = document.getElementById("export-latest-json");
 const exportLatestCsvButton = document.getElementById("export-latest-csv");
 const refreshStatsButton = document.getElementById("refresh-stats");
 const clearAllButton = document.getElementById("clear-all");
-const hideSidebarSwitch = document.getElementById("hide-sidebar");
 
-// Read by hide-sidebar.js on the page and by background.js (the blocking rules).
-const HIDE_SIDEBAR_KEY = "hideRightSidebar";
+// Each switch is a boolean in chrome.storage.local, on unless stored otherwise.
+// hideRightSidebar is read by hide-sidebar.js and background.js (the blocking
+// rules); postToImage by post-image.js.
+const SETTINGS = [
+  {
+    input: document.getElementById("hide-sidebar"),
+    key: "hideRightSidebar",
+    onMessage: "Right sidebar hidden.",
+    offMessage: "Right sidebar shown. Reload X to load its content.",
+  },
+  {
+    input: document.getElementById("post-image"),
+    key: "postToImage",
+    onMessage: "Screenshot added to the Share menu.",
+    offMessage: "Screenshot removed from the Share menu.",
+  },
+];
 
 let latestSessionId = null;
 let statusTimer = null;
@@ -273,33 +287,34 @@ clearAllButton.addEventListener("click", async () => {
   }
 });
 
-hideSidebarSwitch.addEventListener("change", async () => {
-  const hidden = hideSidebarSwitch.checked;
+for (const setting of SETTINGS) {
+  setting.input.addEventListener("change", async () => {
+    const enabled = setting.input.checked;
 
-  try {
-    await chrome.storage.local.set({ [HIDE_SIDEBAR_KEY]: hidden });
-    setStatus(
-      hidden
-        ? "Right sidebar hidden."
-        : "Right sidebar shown. Reload X to load its content.",
-      "success",
-    );
-  } catch (error) {
-    console.error(error);
-    hideSidebarSwitch.checked = !hidden;
-    setStatus(error.message || "Could not save the setting.", "error");
-  }
-});
+    try {
+      await chrome.storage.local.set({ [setting.key]: enabled });
+      setStatus(enabled ? setting.onMessage : setting.offMessage, "success");
+    } catch (error) {
+      console.error(error);
+      setting.input.checked = !enabled;
+      setStatus(error.message || "Could not save the setting.", "error");
+    }
+  });
+}
 
 async function loadSettings() {
   try {
-    const stored = await chrome.storage.local.get({ [HIDE_SIDEBAR_KEY]: true });
-    hideSidebarSwitch.checked = stored[HIDE_SIDEBAR_KEY];
+    const defaults = Object.fromEntries(SETTINGS.map(({ key }) => [key, true]));
+    const stored = await chrome.storage.local.get(defaults);
+
+    for (const { input, key } of SETTINGS) {
+      input.checked = stored[key];
+    }
   } catch (error) {
     console.error(error);
     setStatus(error.message || "Could not read settings.", "error");
   } finally {
-    hideSidebarSwitch.closest(".settings").classList.add("ready");
+    document.querySelector(".settings").classList.add("ready");
   }
 }
 

@@ -1,4 +1,20 @@
-# X Home Post Logger 0.9.0
+# X Home Post Logger 0.10.0
+
+0.10.0 并入了原来的 x-post-to-image 扩展：X 的手机 app 在 Share 里有 Screenshot，网页端没有，这里把它补到 x.com 上。弹窗里 “Hide right sidebar” 下面多了一个 “Screenshot in Share menu” 开关，默认开启，两个开关在同一个设置卡片里。
+
+使用：帖子的分享按钮 → **Screenshot** → `Save image` 或 `Copy to clipboard`。时间线和单帖页都可以用。单帖页的图会带浏览量（时间线的页面里没有这个数字）。
+
+- 开：Share 菜单里多一项 Screenshot，点开后显示预览对话框。
+- 关：不往 Share 菜单里加东西，不监视页面变化，不弹对话框。页面的 DOM 和变动记录与没装扩展时完全一致，样式表数量也一样（已用对照页面逐字节比较过）。脚本本身仍会加载，但只是在隔离环境里等开关变化，页面看不到它。`post-image.css` 里只有 `.xpti-*` 选择器，没有对应元素时不匹配任何东西。
+- 实时生效：在已经打开的 X 页面里打开或关闭开关，菜单项和对话框会立刻加上或撤掉，不用刷新。关闭时正在显示的对话框也会一起关掉。
+- 开关存在 `chrome.storage.local` 的 `postToImage`，所有 X 标签页共用。
+- 实现：`post-image.js`（原 x-post-to-image 的 `content.js`）往 Share 菜单里加一项并显示预览；`post-image-render.js`（原 `render.js`）从页面上取帖子的头像、名字、正文、附件和计数，重排成一张卡片，连同计算后的样式、图片和字体一起塞进 SVG `<foreignObject>`，画到 canvas 导出 PNG（3 倍分辨率）；`post-image.css` 是对话框的样式。没有新增权限；图片在本地生成，只向 X 自己的图片和字体地址取资源。
+- 限制：只支持 2026-12 的新版 X Web。图片按页面上当前显示的样子生成：被 “Show more” 折叠的长文不会展开，横向滑动的多图只有露出来的部分，翻译过的帖子截到的是译文。视频只取封面图。
+- 失效时怎么查：依赖的页面标记有 `[data-share-menu]`、`[data-engagement-action]`、`[data-post-avatar]`、`[data-slot='embedded-tweet-frame']`、时间线帖子的 `data-href` 和 `id$="-attachments"`。X 改版后先检查这些。
+- 两处小改动：对话框改为同步清理（原来依赖异步的 `close` 事件，标签页在后台时会拖到切回前台才移除）；对话框已经被关掉后，迟到的渲染结果不会再往里写。
+- 如果还装着独立的 x-post-to-image 扩展，请停用或删除它，否则关了这个开关，Share 菜单里还是会出现它加的 Screenshot（甚至出现两项）。
+
+# 0.9.0
 
 0.9.0 并入了原来的 hide-x-right-sidebar 扩展：弹窗最下面多了一个 “Hide right sidebar” 开关，默认开启。
 
@@ -109,9 +125,9 @@ x-home-post-logger
 3. 开启“开发者模式”。
 4. 删除或停用旧版本。
 5. 点击“加载已解压的扩展程序”。
-6. 选择 `x-home-post-logger-0.9.0` 文件夹。
+6. 选择 `x-home-post-logger-0.10.0` 文件夹。
 7. 打开或刷新 `https://x.com/home`。
-8. 确认扩展页显示版本 `0.9.0`。
+8. 确认扩展页显示版本 `0.10.0`。
 
 ## GUI
 
@@ -125,7 +141,8 @@ x-home-post-logger
 - 导出最新会话 CSV；
 - 刷新统计；
 - 清空全部数据；
-- 打开或关闭 “Hide right sidebar” 开关。
+- 打开或关闭 “Hide right sidebar” 开关；
+- 打开或关闭 “Screenshot in Share menu” 开关。
 
 ## 会话定义
 
