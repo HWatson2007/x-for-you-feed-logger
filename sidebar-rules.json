@@ -1,0 +1,173 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/newsSidebarQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/exploreSidebarQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 3,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/whoToFollowListQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 4,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/relevantPeopleSidebarUsersQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 5,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/relevantPeopleSidebarAuthorQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 6,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/premiumBusinessSectionQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 7,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/sportsRailScoresFollowsQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 8,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/nflScoresSectionQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 9,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/graphql/*/nflScoresSectionPollQuery",
+      "requestDomains": [
+        "x.com"
+      ],
+      "initiatorDomains": [
+        "x.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  }
+]

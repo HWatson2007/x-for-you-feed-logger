@@ -6,6 +6,8 @@
   --muted: #6b6b6b;
   --glass: rgb(255 255 255 / 62%);
   --hover: rgb(0 0 0 / 6%);
+  --track: rgb(0 0 0 / 20%);
+  --thumb: #ffffff;
   --solid: #141414;
   --on-solid: #ffffff;
   --shadow: 0 8px 24px rgb(0 0 0 / 8%);
@@ -24,6 +26,7 @@
     --muted: #8f8f8f;
     --glass: rgb(34 34 34 / 62%);
     --hover: rgb(255 255 255 / 9%);
+    --track: rgb(255 255 255 / 22%);
     --solid: #f2f2f2;
     --on-solid: #0f0f0f;
     --shadow: 0 8px 24px rgb(0 0 0 / 40%);
@@ -188,14 +191,17 @@ svg {
   animation-delay: 0.05s;
 }
 
-.menu button {
+.menu button,
+.menu .row {
   padding: 10px 12px;
   border-radius: 18px;
   text-align: left;
 }
 
 .menu button:hover:not(:disabled),
-.menu button:focus-visible {
+.menu button:focus-visible,
+.menu .row:hover,
+.menu .row:has(:focus-visible) {
   background: var(--hover);
 }
 
@@ -210,6 +216,81 @@ svg {
 .menu .danger {
   margin-top: 8px;
   color: var(--muted);
+}
+
+.settings {
+  animation-delay: 0.1s;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease);
+}
+
+/* A borderless pill: the track is a plain fill (gray off, solid on) and the thumb
+   a soft-shadowed dot. The checkbox itself is the switch, so it keeps keyboard
+   and screen reader behaviour. */
+.switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  margin: 0 0 0 auto;
+  border: 0;
+  border-radius: 999px;
+  outline: 0;
+  background: var(--track);
+  appearance: none;
+  cursor: inherit;
+  transition: background-color 0.2s var(--ease);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--thumb);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  transition:
+    transform 0.2s var(--ease),
+    background-color 0.2s var(--ease);
+}
+
+/* Hidden and still until the stored value is in, so it never animates from the wrong state. */
+.settings:not(.ready) .switch {
+  visibility: hidden;
+}
+
+.settings:not(.ready) .switch,
+.settings:not(.ready) .switch::after {
+  transition: none;
+}
+
+.switch:checked {
+  background: var(--solid);
+}
+
+.switch:checked::after {
+  background: var(--on-solid);
+  box-shadow: none;
+  transform: translateX(16px);
+}
+
+.row:active .switch::after {
+  width: 24px;
+}
+
+.row:active .switch:checked::after {
+  transform: translateX(12px);
 }
 
 #status {

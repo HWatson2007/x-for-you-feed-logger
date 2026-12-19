@@ -10,6 +10,10 @@ const exportLatestJsonButton = document.getElementById("export-latest-json");
 const exportLatestCsvButton = document.getElementById("export-latest-csv");
 const refreshStatsButton = document.getElementById("refresh-stats");
 const clearAllButton = document.getElementById("clear-all");
+const hideSidebarSwitch = document.getElementById("hide-sidebar");
+
+// Read by hide-sidebar.js on the page and by background.js (the blocking rules).
+const HIDE_SIDEBAR_KEY = "hideRightSidebar";
 
 let latestSessionId = null;
 let statusTimer = null;
@@ -268,6 +272,38 @@ clearAllButton.addEventListener("click", async () => {
     setStatus(error.message || "Could not clear data.", "error");
   }
 });
+
+hideSidebarSwitch.addEventListener("change", async () => {
+  const hidden = hideSidebarSwitch.checked;
+
+  try {
+    await chrome.storage.local.set({ [HIDE_SIDEBAR_KEY]: hidden });
+    setStatus(
+      hidden
+        ? "Right sidebar hidden."
+        : "Right sidebar shown. Reload X to load its content.",
+      "success",
+    );
+  } catch (error) {
+    console.error(error);
+    hideSidebarSwitch.checked = !hidden;
+    setStatus(error.message || "Could not save the setting.", "error");
+  }
+});
+
+async function loadSettings() {
+  try {
+    const stored = await chrome.storage.local.get({ [HIDE_SIDEBAR_KEY]: true });
+    hideSidebarSwitch.checked = stored[HIDE_SIDEBAR_KEY];
+  } catch (error) {
+    console.error(error);
+    setStatus(error.message || "Could not read settings.", "error");
+  } finally {
+    hideSidebarSwitch.closest(".settings").classList.add("ready");
+  }
+}
+
+loadSettings();
 
 refreshStats().catch((error) => {
   console.error(error);

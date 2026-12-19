@@ -1,4 +1,18 @@
-# X Home Post Logger 0.8.1
+# X Home Post Logger 0.9.0
+
+0.9.0 并入了原来的 hide-x-right-sidebar 扩展：弹窗最下面多了一个 “Hide right sidebar” 开关，默认开启。
+
+- 开：隐藏 x.com 的右侧栏（含栏里的搜索框、搜索结果页的筛选器，主栏位置不变），并拦掉只给右栏供数据的 GraphQL 请求，请求不会发出浏览器。
+- 关：右栏恢复显示，请求不再被拦。已经打开的 X 页面立刻跟着变，不用刷新；但这些页面里右栏的数据在开着时被拦掉了，要刷新页面才会重新加载内容。
+- 开关存在 `chrome.storage.local` 的 `hideRightSidebar`，所有 X 标签页共用。
+- 只对新版 web UI 有效（`abs.twimg.com/x-web/`）：隐藏用的选择器 `[data-app-frame] > div > div > aside` 和被拦的查询名都是按 2026-12 的新版写的，旧版页面上不保证有效果。
+- 被拦的查询：`newsSidebarQuery`、`exploreSidebarQuery`、`whoToFollowListQuery`、`relevantPeopleSidebar{Users,Author}Query`、`premiumBusinessSectionQuery`、`sportsRailScoresFollowsQuery`、`nflScoresSection{,Poll}Query`，规则在 `sidebar-rules.json`。
+- 实现：`hide-sidebar.js` 在 `document_start` 读取开关，在 `<html>` 上加 `data-post-logger-hide-sidebar` 属性，`hide-sidebar.css` 只在有这个属性时隐藏右栏，所以页面不会先显示再隐藏。`background.js` 按开关启停 `sidebar` 规则集；Chrome 在扩展更新后会重置规则集的启停状态，所以 service worker 每次启动也会按开关重新应用一次。
+- 新增权限：`declarativeNetRequestWithHostAccess`，以及 `https://x.com/*`、`https://api.x.com/*` 的主机权限（拦截请求用）。
+- 失效时怎么查：X 改了查询名后，在 DevTools 的 Network 里过滤 `graphql`，把右栏对应的查询名加进 `sidebar-rules.json`；页面结构变了就改 `hide-sidebar.css` 的选择器。
+- 如果还装着独立的 hide-x-right-sidebar 扩展，请停用或删除它。否则即使关了这个开关，右栏还是会被它隐藏。
+
+# 0.8.1
 
 0.8.1 把每条记录的标记拆成三个互相独立的字段，并记录推荐的来源：
 
@@ -95,9 +109,9 @@ x-home-post-logger
 3. 开启“开发者模式”。
 4. 删除或停用旧版本。
 5. 点击“加载已解压的扩展程序”。
-6. 选择 `x-home-post-logger-0.8.1` 文件夹。
+6. 选择 `x-home-post-logger-0.9.0` 文件夹。
 7. 打开或刷新 `https://x.com/home`。
-8. 确认扩展页显示版本 `0.8.1`。
+8. 确认扩展页显示版本 `0.9.0`。
 
 ## GUI
 
@@ -110,7 +124,8 @@ x-home-post-logger
 - 导出最新会话 JSON；
 - 导出最新会话 CSV；
 - 刷新统计；
-- 清空全部数据。
+- 清空全部数据；
+- 打开或关闭 “Hide right sidebar” 开关。
 
 ## 会话定义
 

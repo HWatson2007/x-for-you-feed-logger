@@ -10,7 +10,43 @@ import {
 
 const LOG_PREFIX = "[X Post Logger]";
 
+// "Hide right sidebar" has two halves: hide-sidebar.js/css hides the column on
+// the page, and the "sidebar" ruleset blocks the requests that only feed it.
+// The popup stores the switch in chrome.storage.local; this keeps the ruleset
+// in line with it. Chrome does not keep ruleset changes across extension
+// updates, so it is also applied every time the service worker starts.
+const HIDE_SIDEBAR_KEY = "hideRightSidebar";
+const SIDEBAR_RULESET_ID = "sidebar";
+
 let initializationPromise = null;
+let sidebarSyncQueue = Promise.resolve();
+
+function syncSidebarRuleset() {
+  sidebarSyncQueue = sidebarSyncQueue
+    .then(async () => {
+      const stored = await chrome.storage.local.get({ [HIDE_SIDEBAR_KEY]: true });
+      const ids = [SIDEBAR_RULESET_ID];
+
+      await chrome.declarativeNetRequest.updateEnabledRulesets(
+        stored[HIDE_SIDEBAR_KEY]
+          ? { enableRulesetIds: ids }
+          : { disableRulesetIds: ids },
+      );
+    })
+    .catch((error) => {
+      console.error(LOG_PREFIX, "Could not update the sidebar rules:", error);
+    });
+
+  return sidebarSyncQueue;
+}
+
+syncSidebarRuleset();
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && HIDE_SIDEBAR_KEY in changes) {
+    syncSidebarRuleset();
+  }
+});
 
 function ensureInitialized() {
   if (!initializationPromise) {

@@ -1,0 +1,6 @@
+/* The layout's side rail only, not an <aside> inside the main column.
+   Only applies in the new web UI, and only while the switch is on: hide-sidebar.js
+   sets the attribute on <html>. */
+html[data-post-logger-hide-sidebar] [data-app-frame] > div > div > aside {
+  display: none !important;
+}
