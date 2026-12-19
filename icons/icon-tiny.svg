@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- 16 px icon. At this size a round 2 px dot or pill end is anti-aliased to gray,
+       so the dots and bars are rounded squares whose edges all land on whole pixels
+       (1 px = 8 units): dots x 3-5, bars x 6-13 / 6-10, rows y 4-6, 7-9, 10-12. -->
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#141414" />
+  <g fill="#fff">
+    <rect x="24" y="32" width="16" height="16" rx="5" />
+    <rect x="24" y="56" width="16" height="16" rx="5" />
+    <rect x="24" y="80" width="16" height="16" rx="5" />
+    <rect x="48" y="32" width="56" height="16" rx="5" />
+    <rect x="48" y="56" width="56" height="16" rx="5" />
+    <rect x="48" y="80" width="32" height="16" rx="5" />
+  </g>
+</svg>
