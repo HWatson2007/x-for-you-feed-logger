@@ -1,2 +1,5 @@
 # Written by Chrome when the unpacked extension is loaded.
 _metadata/
+
+# Exports kept here for checking; they hold browsing data.
+logs/

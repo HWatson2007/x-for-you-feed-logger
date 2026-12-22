@@ -1,3 +1,14 @@
+# X Home Post Logger 0.10.3
+
+0.10.3 换了旧版页面上识别 “Discover more” 的方式：不再从帖子往上找标题，改为读 X 自己给每条内容的编号。推荐帖的编号以 `tweetdetailrelatedtweets-` 开头（新版页面把它写在 `li` 的 `data-key` 上，旧版只在 React 的数据里），回复的编号以 `conversationthread-` 开头。
+
+- 判断结果不再取决于标题有没有渲染出来，也不取决于单元格的排列顺序。0.10.2 的向上查找和 0.5 秒重扫都删掉了。
+- 实现：内容脚本读不到页面的 React 数据，所以新增的 `discover-mark.js` 声明为 `"world": "MAIN"`，在页面自己的脚本环境里运行。`content.js` 对单元格发一个事件，`discover-mark.js` 读单元格上的 `__reactFiber$…`，用 `data-post-logger-related` 属性作答。它只读这一项，不发请求，不改 X 的函数。
+- 风险：依赖 React 的内部字段名和 X 的编号格式。失效时推荐帖不会被记录；标题在页面上时仍会提示 `Post Logger couldn't read the Discover more section.`，这时先检查 `discover-mark.js`。
+- 验证：注入已登录的旧版页面。直接按 End 跳到底部时推荐帖认得出，往回逐步滚动经过的 10 条回复都没有误判。和 0.10.2 的方式并排跑了一次，两边记到的推荐帖相同，也就是说 0.10.2 所写的“跳过标题会漏记”没有在实际运行中复现出来。
+- 实测（重新加载后的扩展，旧版页面）：直接打开的详情页和从推荐点进的下一个详情页各记到 4 条推荐，回复（9 条和 6 条）没有一条被标记，上一页的帖子没有重复记；返回 Home 后照常记录，控制台没有写入失败。这次会话的 JSON 导出共 12 条，也核对过：两个详情页各 4 条 `discover`，`sourcePostId` 是各自页面的帖子（第二页的来源正是第一页推荐里的一条）；Home 4 条，`tab` 为 `For you`；会话内“`postId` + 来源”没有重复。
+- 没有验证：Quetta。
+
 # X Home Post Logger 0.10.2
 
 0.10.2 让帖子详情页底部的 “Discover more” 推荐在旧版 X Web 上也能记录（美国区等地区仍在用旧版）。此前这一步只认新版的列表结构，旧版上 `origin` 为 `discover` 的记录和 `sourcePostId` 都不会产生。Home 时间线的记录（`isAd`、`tab`、`origin: home`）本来就兼容旧版，没有改动。
@@ -143,9 +154,9 @@ x-home-post-logger
 3. 开启“开发者模式”。
 4. 删除或停用旧版本。
 5. 点击“加载已解压的扩展程序”。
-6. 选择 `x-home-post-logger-0.10.2` 文件夹。
+6. 选择 `x-home-post-logger-0.10.3` 文件夹。
 7. 打开或刷新 `https://x.com/home`。
-8. 确认扩展页显示版本 `0.10.2`。
+8. 确认扩展页显示版本 `0.10.3`。
 
 ## GUI
 
