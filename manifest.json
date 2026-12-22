@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X Home Post Logger",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Records unique posts from the X.com Home timeline using IndexedDB and exports sessions through a simple GUI. Can also hide the right sidebar and add a Screenshot item to the Share menu on X.",
   "icons": {
     "16": "icons/icon-16.png",

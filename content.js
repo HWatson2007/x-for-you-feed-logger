@@ -15,8 +15,14 @@
   const DISCOVER_LABEL = "Discover more";
   const DETAIL_PATH = /^\/[^/]+\/status\/(\d+)\/?$/;
   const DISCOVER_MODULE_SELECTOR = "li[data-key^='tweetdetailrelatedtweets']";
+  // Legacy UI: the post page is a flat list of cells, one per post.
+  const CELL_SELECTOR = "[data-testid='cellInnerDiv']";
   // How long to wait for posts to show up once the section is on the page.
   const DISCOVER_DELAY_MS = 3000;
+  // The legacy list only keeps the cells near the viewport mounted, so a
+  // recommendation can be rendered before the heading above it. Posts that did
+  // not qualify yet are looked at again this long after the page changed.
+  const RESCAN_DELAY_MS = 500;
   const processedArticles = new WeakSet();
   const recordedKeys = new Set();
 
@@ -34,6 +40,7 @@
   let noticeDismissKey = null;
   const dismissedNotices = new Set();
   let discoverTimer = null;
+  let rescanTimer = null;
   // Posts read from the Discover more section, per post page.
   const discoverCounts = new Map();
   let currentPage = describePage(location.pathname);
@@ -274,19 +281,48 @@
     }
   }
 
-  function findDiscoverHeading() {
-    return [...document.querySelectorAll("h2")].find(
-      (heading) =>
-        heading.textContent.trim().toLowerCase() === DISCOVER_LABEL.toLowerCase(),
+  function isDiscoverHeading(heading) {
+    return (
+      heading.textContent.trim().toLowerCase() === DISCOVER_LABEL.toLowerCase()
     );
+  }
+
+  function findDiscoverHeading() {
+    return [...document.querySelectorAll("h2")].find(isDiscoverHeading);
+  }
+
+  // Legacy UI: the heading has a cell of its own, and each recommended post is
+  // the cell after it, one after another. So a post is a recommendation when
+  // the cells directly above it are all posts, up to the heading's cell. The
+  // reply posts above the section end at a cell that holds no post ("Show
+  // replies", a spacer), so they never reach the heading.
+  function followsLegacyDiscoverHeading(article) {
+    const cell = article.closest(CELL_SELECTOR);
+
+    for (
+      let sibling = cell?.previousElementSibling;
+      sibling;
+      sibling = sibling.previousElementSibling
+    ) {
+      if (!sibling.querySelector(POST_SELECTOR)) {
+        return [...sibling.querySelectorAll("h2")].some(isDiscoverHeading);
+      }
+    }
+
+    return false;
   }
 
   // A recommended post is either inside X's related-posts item, or follows the
   // "Discover more" heading within the same list item. The second form covers
   // the variant where the section holds a single post by the same author and
-  // sits inside the last reply's item.
+  // sits inside the last reply's item. The legacy UI has neither kind of list
+  // item; see followsLegacyDiscoverHeading.
   function isDiscoverPost(article) {
     if (article.closest(DISCOVER_MODULE_SELECTOR)) {
+      return true;
+    }
+
+    if (followsLegacyDiscoverHeading(article)) {
       return true;
     }
 
@@ -336,6 +372,20 @@
         `discover@${page.key}`,
       );
     }, DISCOVER_DELAY_MS);
+  }
+
+  // Looks again at the posts on a post page that did not qualify as
+  // recommendations when they were rendered, because the heading above them
+  // was not on the page yet.
+  function scheduleDetailRescan() {
+    if (rescanTimer) {
+      return;
+    }
+
+    rescanTimer = window.setTimeout(() => {
+      rescanTimer = null;
+      scanExistingPosts("detail");
+    }, RESCAN_DELAY_MS);
   }
 
   async function createCurrentSession() {
@@ -568,6 +618,7 @@
 
       if (pageType === "detail") {
         scheduleDiscoverCheck();
+        scheduleDetailRescan();
       }
     });
 
@@ -615,6 +666,8 @@
     log("Left a post page.");
     window.clearTimeout(discoverTimer);
     discoverTimer = null;
+    window.clearTimeout(rescanTimer);
+    rescanTimer = null;
     hideNotice("discover");
   }
 
