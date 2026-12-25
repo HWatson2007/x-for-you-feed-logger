@@ -6,7 +6,11 @@ globalThis.XPostImage = (() => {
 
   const SCALE = 3;
   const CARD_PADDING = 16;
-  const MARGIN = 20;
+  // How wide X's desktop column makes a timeline post and the focal post of a
+  // status page. Narrower ones are laid out at this width, or a long post from a
+  // phone comes out as a thin strip.
+  const TIMELINE_POST_WIDTH = 598;
+  const FOCAL_POST_WIDTH = 566;
   const QUOTE = "[data-slot='embedded-tweet-frame']";
   const BLANK_IMAGE =
     "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
@@ -96,6 +100,40 @@ globalThis.XPostImage = (() => {
         bookmark: action("bookmark"),
       },
       views,
+    };
+  }
+
+  // Stretches a narrow post on the page so that its styles can be read at desktop
+  // width, and returns the undo. The caller must run it before yielding: then the
+  // stretched post is never painted.
+  function widen(root) {
+    const width = root.dataset.href ? TIMELINE_POST_WIDTH : FOCAL_POST_WIDTH;
+
+    if (root.getBoundingClientRect().width >= width) {
+      return () => {};
+    }
+
+    const style = root.getAttribute("style");
+    const { scrollX, scrollY } = window;
+
+    for (const [property, value] of [
+      ["width", `${width}px`],
+      ["min-width", `${width}px`],
+      ["max-width", "none"],
+      ["transition", "none"],
+    ]) {
+      root.style.setProperty(property, value, "important");
+    }
+
+    return () => {
+      if (style === null) {
+        root.removeAttribute("style");
+      } else {
+        root.setAttribute("style", style);
+      }
+
+      // The stretched post is shorter, which can pull the page up near its end.
+      window.scrollTo(scrollX, scrollY);
     };
   }
 
@@ -417,10 +455,12 @@ globalThis.XPostImage = (() => {
     if (post.views) addStat(icon(VIEWS_ICON, 18, secondary), post.views);
     addAction(post.actions.bookmark);
 
-    const card = element(
+    // The card is the whole image: no frame around it and no rounded corners.
+    return element(
       "div",
       `box-sizing:border-box;display:flex;flex-direction:column;gap:12px;width:${width + CARD_PADDING * 2}px;` +
-        `padding:${CARD_PADDING}px;border-radius:20px;background:${theme.background}`,
+        `padding:${CARD_PADDING}px;background:${theme.background};color:${theme.primary};` +
+        `font-family:${theme.font};font-size:15px;line-height:20px;text-align:left`,
       header,
       ...body,
       element(
@@ -429,26 +469,14 @@ globalThis.XPostImage = (() => {
         ...stats,
       ),
     );
-
-    return element(
-      "div",
-      `box-sizing:border-box;width:${width + (CARD_PADDING + MARGIN) * 2}px;padding:${MARGIN}px;` +
-        `background:${theme.outer};color:${theme.primary};font-family:${theme.font};` +
-        "font-size:15px;line-height:20px;text-align:left",
-      card,
-    );
   }
 
   function readTheme(post) {
-    const background = getComputedStyle(document.body).backgroundColor;
-    const [r, g, b] = background.match(/[\d.]+/g).map(Number);
-    const dark = r + g + b < 384;
     const handle = getComputedStyle(post.handle.firstElementChild ?? post.handle);
     const name = getComputedStyle(post.name.querySelector("a") ?? post.name);
 
     return {
-      background,
-      outer: dark ? "#202327" : "#eff1f2",
+      background: getComputedStyle(document.body).backgroundColor,
       primary: name.color,
       secondary: handle.color,
       font: name.fontFamily,
@@ -540,7 +568,14 @@ globalThis.XPostImage = (() => {
     const post = readPost(root);
     const theme = readTheme(post);
     const pending = [];
-    const card = buildCard(post, theme, pending);
+    const restore = widen(root);
+    let card;
+
+    try {
+      card = buildCard(post, theme, pending);
+    } finally {
+      restore();
+    }
 
     // Lay the card out off screen, away from the page's CSS, to measure it.
     const host = document.createElement("div");
@@ -553,7 +588,11 @@ globalThis.XPostImage = (() => {
       await Promise.all([...card.querySelectorAll("img")].map((img) => img.decode().catch(() => {})));
 
       const box = card.getBoundingClientRect();
-      const blob = await rasterize(card, Math.ceil(box.width), Math.ceil(box.height), css);
+      const height = Math.ceil(box.height);
+      // Media can make the height fractional; stretch the card so that the last
+      // row of pixels is not left partly transparent.
+      card.style.height = `${height}px`;
+      const blob = await rasterize(card, Math.ceil(box.width), height, css);
 
       return { blob, filename: `${post.username}-${post.id}.png` };
     } finally {
